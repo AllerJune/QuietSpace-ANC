@@ -31,7 +31,7 @@ public class Auto extends Activity {
   ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);
   page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(54),dp(24),dp(65));
   sc.addView(page);setContentView(sc);
-  label("静界     /     QUIET SPACE      05",15,mint,0);
+  label("静界     /     QUIET SPACE      06",15,mint,0);
   label("自动低频抵消",31,-1,24);
   amount=label("等待连接",15,muted,8);
   status=label("请连接耳机",24,mint,36);
@@ -95,6 +95,7 @@ public class Auto extends Activity {
    mic.startRecording();
    int drops=out.getUnderrunCount();
    Predictor engine=new Predictor();
+   Report report=new Report();String info="正在采样";
    double hz=0;
    String reason="正在寻找稳定低频";
    int inputId=-1;
@@ -112,11 +113,13 @@ public class Auto extends Activity {
      double next=found&&t.f>=30&&t.f<=250?t.f:0;
      if(Math.abs(next-hz)>.2)engine.reset();
      hz=next;
-     reason=found?"超出自动输出频段":t.reason;
+     info=t.info;reason=found?"超出 30–250 Hz":t.reason;
     }
     long now=System.nanoTime();
-    boolean timed=mic.getTimestamp(rec,AudioTimestamp.TIMEBASE_MONOTONIC)==0&&out.getTimestamp(playback)
-     &&Math.abs(now-rec.nanoTime)<500000000L&&Math.abs(now-playback.nanoTime)<500000000L;
+    boolean capture=mic.getTimestamp(rec,AudioTimestamp.TIMEBASE_MONOTONIC)==0;
+    boolean output=out.getTimestamp(playback);
+    String clock=!capture&&!output?"录放时间戳均缺失":!capture?"录音时间戳缺失":!output?"播放时间戳缺失":Math.abs(now-rec.nanoTime)>=500000000L?"录音时间戳过期":Math.abs(now-playback.nanoTime)>=500000000L?"播放时间戳过期":"";
+    boolean timed=clock.isEmpty();
     double dt=timed?Predictor.seconds(rec.nanoTime,rec.framePosition,read,playback.nanoTime,playback.framePosition,written):0;
     read+=800;
     int changed=out.getUnderrunCount();
@@ -124,9 +127,11 @@ public class Auto extends Activity {
     boolean on=engine.fill(in,pcm,hz,dt);
     if(worker!=me||out.write(pcm,0,800)!=800)return;
     written+=800;
+    String cause=hz==0?reason:!timed?clock:engine.why;
+    if(frame>=19)report.add(cause);
     if(frame%5==4){
-     String title=on?"正在输出反相声":"自动模式 · 静默";
-     String detail=hz==0?reason:!timed?"系统没有提供可靠时间戳":String.format("%.2f Hz   ·   预测跨度 %.1f ms\n%s",hz,dt*1000,on?"已跟踪麦克风相位，耳内效果未知":"等待相位和时序稳定");
+     String title=on?"正在输出反相声":"静默 · "+cause;
+     String detail=info+"\n"+(timed?String.format("预测跨度 %.1f ms",dt*1000):clock)+"\n"+(report.n==0?"等待首轮采样":report.summary());
      runOnUiThread(()->{if(worker==me){status.setText(title);level.setText(detail);}});
     }
    }
@@ -150,4 +155,5 @@ class Monitor {
   return stable?String.format("持续嗡鸣  %.1f Hz",f):"检测到低频 · 正在确认";
  }
 }
+
 
