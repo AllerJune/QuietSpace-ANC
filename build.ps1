@@ -4,10 +4,10 @@ $env:JAVA_HOME=$Jdk
 $env:Path="$Jdk\bin;$Tools;$env:Path"
 function Check-BuildStep {if($LASTEXITCODE -ne 0){throw "Build failed ($LASTEXITCODE)"}}
 Push-Location $PSScriptRoot
-New-Item -Force -ItemType Directory build,build/classes7 | Out-Null
-javac -encoding UTF-8 --release 8 -classpath $Platform -d build/classes7 Main.java Auto.java Predictor.java ClockFit.java
+New-Item -Force -ItemType Directory build,build/classes12 | Out-Null
+javac -encoding UTF-8 --release 8 -classpath $Platform -d build/classes12 Main.java Auto.java Predictor.java ClockFit.java Metro.java
 Check-BuildStep
-jar cf build/classes.jar -C build/classes7 .
+jar cf build/classes.jar -C build/classes12 .
 Check-BuildStep
 d8.bat --lib $Platform --min-api 26 --output build build/classes.jar
 Check-BuildStep
@@ -31,6 +31,7 @@ Check-BuildStep
 Pop-Location
 
 Pop-Location
+
 
 
 

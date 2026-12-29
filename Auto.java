@@ -31,8 +31,8 @@ public class Auto extends Activity {
   ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);
   page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(54),dp(24),dp(65));
   sc.addView(page);setContentView(sc);
-  label("静界     /     QUIET SPACE      11",15,mint,0);
-  label("自动低频抵消",31,-1,24);
+  label("静界     /     QUIET SPACE      12",15,mint,0);
+  label("多频预测实验",31,-1,24);
   amount=label("等待连接",15,muted,8);
   status=label("请连接耳机",24,mint,36);
   level=label("连接后自动开始",16,-1,16);
@@ -40,7 +40,7 @@ public class Auto extends Activity {
   play=label("立即停止",17,dark,24);fill(play,mint);play.setGravity(17);play.setMinHeight(dp(56));
   TextView check=label("耳机输出自检 · 两声短音",16,mint,10);check.setGravity(17);check.setMinHeight(dp(50));fill(check,0xff214c4d);check.setOnClickListener(v->probe());
   play.setOnClickListener(v->{paused=worker!=null;asked=false;sync();});
-  label("实验模式 · 30–250 Hz 单频反相输出。无法测量耳内效果，声音变响请立即停止。麦克风仅在本页开启，离开页面或断开设备即停止。声音仅在本机分析，不保存录音。",14,muted,18);
+  label("实验模式 · 30–250 Hz 多频反相输出。无法测量耳内效果，声音变响请立即停止。麦克风仅在本页开启，离开页面或断开设备即停止。声音仅在本机分析，不保存录音。",14,muted,18);
   TextView clear=label("关闭自动启用",14,muted,14);clear.setMinHeight(dp(44));clear.setOnClickListener(v->{approved=false;getSharedPreferences("auto",0).edit().clear().apply();paused=true;sync();});
   TextView lab=label("单频抵消实验  ›",16,mint,28);lab.setMinHeight(dp(48));
   lab.setOnClickListener(v->startActivity(new android.content.Intent(this,Main.class)));
@@ -121,7 +121,7 @@ public class Auto extends Activity {
    mic=Main.openMic(am);
    out=new AudioTrack(3,16000,4,2,Math.max(6400,AudioTrack.getMinBufferSize(16000,4,2)),1);
    if(!out.setPreferredDevice(d)){error="无法选择耳机输出";return;}
-   short[] in=new short[800],pcm=new short[800],window=new short[16000];
+   short[] in=new short[800],pcm=new short[800];
    AudioTimestamp rec=new AudioTimestamp(),playback=new AudioTimestamp();
    long read=0,written=0;
    out.play();
@@ -129,12 +129,12 @@ public class Auto extends Activity {
    mic.startRecording();
    int drops=out.getUnderrunCount();
    ClockFit fit=new ClockFit();
-   Predictor engine=new Predictor();
+   Metro engine=new Metro();
    Report report=new Report();String info="正在采样";
-   Tone t=new Tone();String blocked="尚无记录";
+   String blocked="尚无记录";
    int scanned=0,locked=0,ticks=0,ready=0,emitted=0;
-   double hz=0;
-   String reason="正在寻找稳定低频";
+   double hz=250;
+
    int inputId=-1;
    for(int frame=0;worker==me;frame++){
     int pos=0;
@@ -149,16 +149,6 @@ public class Auto extends Activity {
      error="音频路径改变，已停止";return;
     }
     inputId=src.getId();
-    System.arraycopy(in,0,window,(frame%20)*800,800);
-    if(frame%20==19){
-
-     boolean found=t.findAuto(window);
-     double next=found&&t.f>=30&&t.f<=250?t.f:0;
-     if(Math.abs(next-hz)>.2||engine.buried!=t.buried)engine.reset();
-     engine.buried=t.buried;
-     hz=next;scanned++;if(hz>0)locked++;
-     info=t.info;reason=found?"超出 30–250 Hz":t.reason;
-    }
     long now=System.nanoTime();
     boolean capture=mic.getTimestamp(rec,AudioTimestamp.TIMEBASE_MONOTONIC)==0;
     boolean output=out.getTimestamp(playback);
@@ -170,7 +160,9 @@ public class Auto extends Activity {
     if(changed!=drops){fit.clear();engine.reset();drops=changed;}
     double raw=dt;
     dt=fit.update(timed?(raw==0?-1:raw):0,hz);
-    boolean on=engine.fill(in,pcm,hz,dt);
+    boolean on=engine.fill(in,pcm,dt);
+    info=engine.info;
+    scanned++;if(engine.active>0)locked++;
     int sent=0;
     while(sent<800&&worker==me){
      int count=out.write(pcm,sent,800-sent);
@@ -179,12 +171,12 @@ public class Auto extends Activity {
     }
     if(worker!=me)return;
     written+=800;
-    String cause=hz==0?reason:dt==0?(!timed?clock:fit.state):engine.why;
-    if(hz>0&&!on&&!cause.startsWith("等待连续")&&!cause.startsWith("累积"))blocked=cause;
+    String cause=dt==0?(!timed?clock:fit.state):engine.why;
+    if(!on&&!cause.startsWith("等待连续")&&!cause.startsWith("累积"))blocked=cause;
     if(frame>=19){report.add(cause);ticks++;if(dt>0)ready++;if(on)emitted++;}
     if(frame%5==4){
      String title=on?"正在输出反相声":"静默 · "+cause;
-     String detail=info+"\n"+(dt>0?String.format("%s · %.2f ms",fit.state,dt*1000):timed?fit.state:clock)+"\n"+(report.n==0?"等待首轮采样":report.summary())+"\n最近锁频后阻因 · "+blocked+"\n累计锁频 "+locked+"/"+scanned+" 次 · 时序就绪 "+ready+"/"+ticks+" 帧\n反相输出 "+emitted+" 帧 · 媒体音量 "+am.getStreamVolume(3)+"/"+am.getStreamMaxVolume(3);
+     String detail=info+"\n"+(dt>0?String.format("%s · %.2f ms",fit.state,dt*1000):timed?fit.state:clock)+"\n"+(report.n==0?"等待首轮采样":report.summary())+"\n最近静默原因 · "+blocked+"\n累计跟踪 "+locked+"/"+scanned+" 帧 · 时序就绪 "+ready+"/"+ticks+" 帧\n反相输出 "+emitted+" 帧 · 媒体音量 "+am.getStreamVolume(3)+"/"+am.getStreamMaxVolume(3);
      runOnUiThread(()->{if(worker==me){status.setText(title);level.setText(detail);}});
     }
    }
@@ -223,5 +215,6 @@ class Probe {
   }
  }
 }
+
 
 
