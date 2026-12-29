@@ -9,3 +9,7 @@ Windows PowerShell 7 设置 JAVA_HOME 为 JDK 17，ANDROID_HOME 为含 platform 
     javac -cp build/classes -d build/classes Test.java
     java -cp build/classes cn.quietspace.tone.Test
 测试只模拟理想下一帧，无实际硬件延迟。
+
+0.2 版增加 200 ms 预热及最多三次 1 秒扫描。候选单频能量占比至少 0.5%，同时检查绝对强度和五段相位连续性。dBFS 为数字电平，非耳边声压。未锁定时不播放。
+    javac -cp build/classes -d build/classes Mixed.java
+    java -cp build/classes cn.quietspace.tone.Mixed

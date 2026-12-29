@@ -44,7 +44,7 @@ public class Main extends Activity {
   ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);
   page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(46),dp(24),dp(65));
   sc.addView(page);setContentView(sc);
-  label("静界    /    ANC LAB     01",15,mint,8);
+  label("静界    /    ANC LAB     02",15,mint,8);
   label("单频抵消实验",30,-1,16);
   label("50 – 200 Hz    ·    每轮 15 秒",15,muted,6);
   status=label("请连接耳机",18,mint,24);
@@ -90,9 +90,18 @@ public class Main extends Activity {
    if(!out.setPreferredDevice(d)){msg="无法选择此输出";return;}
    short[] scan=new short[16000],buf=new short[3200];
    mic.startRecording();
-   if(mic.read(scan,0,scan.length)!=scan.length||worker!=me)return;
    Tone t=new Tone();
-   if(!t.find(scan)){msg="未找到占主导的稳定低频";return;}
+   if(mic.read(buf,0,buf.length)!=buf.length)return;
+   for(int attempt=1;attempt<=3;attempt++){
+    if(worker!=me||mic.read(scan,0,scan.length)!=scan.length||worker!=me)return;
+    boolean locked=t.find(scan);
+    String info=t.info;
+    String title="检测 "+attempt+"/3  ·  "+t.reason;
+    runOnUiThread(()->{if(worker==me){level.setText(info);status.setText(title);}});
+    if(locked)break;
+    if(attempt==3){msg=t.reason+"\n"+info;return;}
+   }
+   if(worker!=me)return;
    out.write(buf,0,buf.length);out.play();out.write(buf,0,buf.length);
    int drops=out.getUnderrunCount();
    for(int j=0;j<75&&worker==me;j++){
@@ -126,9 +135,12 @@ class Tone {
    double z=c*x-s*y;y=s*x+c*y;x=z;
   }
   angle=Math.atan2(im*xx+re*xy,re*yy+im*xy);
-  return p<a.length*100?0:2*(re*re+im*im)/(a.length*p);
+  rms=Math.sqrt(p/a.length);return p==0?0:2*(re*re+im*im)/(a.length*p);
  }
+ double rms;
+ String info="",reason="";
  boolean find(short[] a){
+  f=0;
   double best=0;
   for(int i=50;i<=200;i++){double q=measure(a,i);if(q>best){best=q;f=i;}}
   double base=f;
@@ -136,10 +148,23 @@ class Tone {
    double h=base+i*.05,q=measure(a,h);
    if(h>=50&&h<=200&&q>best){best=q;f=h;}
   }
-  return best>.45;
+  info=String.format("输入 %.0f dBFS",20*Math.log10(Math.max(1,rms)/32768));
+  if(rms<4){reason="输入过弱，请检查麦克风";return false;}
+  info+=String.format("  ·  峰值 %.2f Hz\n单频能量占比 %.2f%%",f,100*best);
+  if(best<.005||Math.sqrt(best)*rms<3){reason="50–200 Hz 内没有清晰峰值";return false;}
+  double prev=0;
+  for(int j=0;j<5;j++){
+   short[] frame=java.util.Arrays.copyOfRange(a,j*3200,(j+1)*3200);
+   double q=measure(frame,f);
+   if(q<.002||rms*Math.sqrt(q)<2||(j>0&&Math.abs(wrap(angle-prev-tau*f*.2))>.60)){
+    reason="峰值不稳定，请保持声源和手机静止";return false;
+   }
+   prev=angle;
+  }
+  reason="已锁定";return true;
  }
  boolean render(short[] a,int phase,int strength){
-  if(measure(a,f)<.35)return false;
+  double q=measure(a,f);if(q<.002||rms*Math.sqrt(q)<2)return false;
   double step=tau*f/16000;
   if(!first&&Math.abs(wrap(angle-expected))>.65)return false;
   expected=angle+step*a.length;
@@ -155,4 +180,5 @@ class Tone {
   return true;
  }
 }
+
 
