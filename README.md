@@ -13,3 +13,7 @@ Windows PowerShell 7 设置 JAVA_HOME 为 JDK 17，ANDROID_HOME 为含 platform 
 0.2 版增加 200 ms 预热及最多三次 1 秒扫描。候选单频能量占比至少 0.5%，同时检查绝对强度和五段相位连续性。dBFS 为数字电平，非耳边声压。未锁定时不播放。
     javac -cp build/classes -d build/classes Mixed.java
     java -cp build/classes cn.quietspace.tone.Mixed
+
+0.3 版以此为准。扫描 20–320 Hz，依次检查最多五个候选峰，门槛 0.4% 并要求五段稳定。静默检测无需耳机，八轮独立检测，不保存录音、不播放声音，锁定次数不代表同一频率连续稳定。优先使用设备声明支持的未处理输入。实际抵消仍需单独校准。
+    javac -cp build/classes -d build/classes Hum.java
+    java -cp build/classes cn.quietspace.tone.Hum
