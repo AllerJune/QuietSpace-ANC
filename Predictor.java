@@ -6,7 +6,7 @@ final class Predictor {
  static double seconds(long captureNs,long capturePos,long first,long playNs,long playPos,long written){
   return ((playNs-captureNs)+62500.0*((written-playPos)-(first-capturePos)))*1e-9;
  }
- final short[] history=new short[N*4];
+ final short[] history=new short[N*8];
  int blocks;
  final Tone t=new Tone();
  double prev,delay,last,gain,initial;
@@ -23,15 +23,15 @@ final class Predictor {
   double fraction=t.measure(input,hz),amp=t.rms*Math.sqrt(2*fraction);
   boolean weak=t.rms<20;
   if(weak){
-   if(t.rms<2||amp<.3)return reject("低频信号消失");
-   System.arraycopy(history,N,history,0,3*N);
-   System.arraycopy(input,0,history,3*N,N);
-   if(++blocks<4){why="累积弱信号";return false;}
+   if(t.rms<.5||amp<.08)return reject("低频信号消失");
+   System.arraycopy(history,N,history,0,7*N);
+   System.arraycopy(input,0,history,7*N,N);
+   if(++blocks<8){why="累积弱信号";return false;}
    fraction=t.measure(history,hz);amp=t.rms*Math.sqrt(2*fraction);
-   t.angle=t.wrap(t.angle+Tone.tau*hz*3*N/16000);
+   t.angle=t.wrap(t.angle+Tone.tau*hz*7*N/16000);
   }else blocks=0;
-  if(fraction<(weak?.006:.015))return reject("目标频率占比不足");
-  if(amp<(weak?.6:2))return reject("目标信号太弱");
+  if(fraction<(weak?.0015:.015))return reject("目标频率占比不足");
+  if(amp<(weak?.22:2))return reject("目标信号太弱");
   if(t.rms>7000)return reject("输入电平过高");
   double step=Tone.tau*hz/16000;
   if(consecutive>0){
@@ -46,7 +46,7 @@ final class Predictor {
   double error=t.wrap(start-last);
   if(Math.abs(error)>.55)return reject("预测相位跳变");
   // Digital amplitude only. Do not chase acoustic feedback.
-  double target=Math.min(48,Math.min(amp,initial)*(weak?1.0:.18));
+  double target=Math.min(48,weak?Math.max(2,Math.min(amp,initial)):Math.min(amp,initial)*.18);
   for(int i=0;i<N;i++){
    gain+=(target-gain)*.001;
    output[i]=(short)Math.round(gain*Math.cos(last+step*i+error*i/N));
@@ -75,4 +75,5 @@ class Report {
   return String.format("近 %.1f 秒 · 非静音帧 %.1f%%",n*.05,on*100.0/n)+(max==0?"":"\n主要阻因 · "+top);
  }
 }
+
 

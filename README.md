@@ -1,14 +1,11 @@
-# 静界 v0.9 · 蓝牙输出自检
+# 静界 v0.10 · 高灵敏实验
 
-[下载调试 APK](releases/v0.9/QuietSpace-ANC-0.9.apk) · [源码包](releases/v0.9/QuietSpace-ANC-0.9-source.zip) · [历史版本](releases)
+[下载调试 APK](releases/v0.10/QuietSpace-ANC-0.10.apk) · [源码包](releases/v0.10/QuietSpace-ANC-0.10-source.zip) · [历史版本](releases)
 
-先调低媒体音量，在首页点击耳机输出自检，核对设备后确认。两声短音独立于降噪算法。播放进度不能证明耳机实际出声。结束后点恢复自动模式，观察累计锁频、时序就绪及反相输出帧数。
-安卓 8+。先取下耳机、调低媒体音量进行台架测试。自动模式在首页连接外接音频后启动。相位错误可能增强声音。非静音帧不代表耳内降噪。
-自动搜索仅限 30–250 Hz。弱输入使用 200 ms 滚动相位估计，每 50 ms 更新；改变弱信号的数字增益，峰值上限仍为 48/32768。保留 v0.7 时序估算和失锁保护。
-WeakTest 使用合成的 38.1 Hz 加噪信号及 527.5 ms 固定预测跨度，不代表真机效果。
-Windows PowerShell 7，设置 JAVA_HOME 为 JDK 17、ANDROID_HOME 为含 platform 35 和 build-tools 35.0.0 的 SDK。JDK bin 加入 PATH。
+Android 8+。先取下耳机，调低媒体音量，在测试台验证。相位错误可能增强噪声。首页开启自动模式后，连接设备即可分析。非静音帧比例不能表示耳内降噪量。
+自动模式的数字输入门槛为 -96.3 dBFS，弱单频能量占比下限 0.25%，弱信号相位窗口 400 ms。通过稳定性检查后的弱信号合成目标峰值最低 2 个 PCM 单位，最大值仍为 48。数值不代表声压。检测仍要求 30–250 Hz 稳定单频。
+PowerShell 7 配置 JDK 17、Android SDK platform 35 和 build-tools 35.0.0，设置 JAVA_HOME、ANDROID_HOME，并把 JDK bin 加入 PATH。
     ./build.ps1
-    javac -encoding UTF-8 -cp build/classes7 -d build/tests7 WeakTest.java ProbeTest.java
-    java -cp "build/classes7;build/tests7" cn.quietspace.tone.WeakTest
-
+    javac -encoding UTF-8 -cp build/classes7 -d build/tests7 SensitivityTest.java
+    java -cp "build/classes7;build/tests7" cn.quietspace.tone.SensitivityTest
 

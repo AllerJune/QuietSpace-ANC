@@ -31,8 +31,8 @@ public class Auto extends Activity {
   ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);
   page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(54),dp(24),dp(65));
   sc.addView(page);setContentView(sc);
-  label("静界     /     QUIET SPACE      09",15,mint,0);
-  label("自动低频抵消",31,-1,24);
+  label("静界     /     QUIET SPACE      10",15,mint,0);
+  label("自动低频抵消 · 高灵敏",31,-1,24);
   amount=label("等待连接",15,muted,8);
   status=label("请连接耳机",24,mint,36);
   level=label("连接后自动开始",16,-1,16);
@@ -220,3 +220,4 @@ class Probe {
   }
  }
 }
+
