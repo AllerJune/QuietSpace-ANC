@@ -31,8 +31,11 @@ public class Auto extends Activity {
   ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);
   page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(54),dp(24),dp(65));
   sc.addView(page);setContentView(sc);
-  label("静界     /     QUIET SPACE      12",15,mint,0);
-  label("多频预测实验",31,-1,24);
+  label("静界     /     QUIET SPACE      1.0 RC1",15,mint,0);
+  label("低频实验室",28,-1,16);
+  TextView bench=label("120 Hz 自动校准与测量  ›",17,mint,14);bench.setGravity(17);bench.setMinHeight(dp(54));fill(bench,0xff214c4d);
+  bench.setOnClickListener(v->{paused=true;halt();startActivity(new android.content.Intent(this,Bench.class));});
+  label("日常模式 · 多频预测（未验证）",15,muted,16);
   amount=label("等待连接",15,muted,8);
   status=label("请连接耳机",24,mint,36);
   level=label("连接后自动开始",16,-1,16);
@@ -70,9 +73,9 @@ public class Auto extends Activity {
    status.setText("需要麦克风权限");level.setText("请允许录音。若未弹出授权框，请在系统设置中开启麦克风权限。");play.setText("允许麦克风");
    if(!asked){asked=true;requestPermissions(new String[]{"android.permission.RECORD_AUDIO"},1);}return;
   }
-  if(!approved&&!getSharedPreferences("auto",0).getBoolean("optIn5",false)){
+  if(!approved&&!getSharedPreferences("auto",0).getBoolean("optInRC1",false)){
    paused=true;
-   new AlertDialog.Builder(this).setTitle("开启自动反相输出？").setMessage("请先调低媒体音量，取下耳机做台架测试。手机无法测量耳内相位，声音可能变响。启用后，在本页连接外接音频设备会自动输出，包括部分蓝牙音箱。").setCancelable(false).setNegativeButton("暂不开启",(x,y)->sync()).setPositiveButton("开启自动模式",(x,y)->{approved=true;getSharedPreferences("auto",0).edit().putBoolean("optIn5",true).apply();paused=false;sync();}).show();
+   new AlertDialog.Builder(this).setTitle("开启自动反相输出？").setMessage("请先调低媒体音量，取下耳机做台架测试。手机无法测量耳内相位，声音可能变响。启用后，在本页连接外接音频设备会自动输出，包括部分蓝牙音箱。").setCancelable(false).setNegativeButton("暂不开启",(x,y)->sync()).setPositiveButton("开启自动模式",(x,y)->{approved=true;getSharedPreferences("auto",0).edit().putBoolean("optInRC1",true).apply();paused=false;sync();}).show();
    return;
   }
   current=d.getId();status.setText("正在听取环境声…");level.setText("正在连接麦克风");play.setText("立即停止");
@@ -215,6 +218,7 @@ class Probe {
   }
  }
 }
+
 
 
 
