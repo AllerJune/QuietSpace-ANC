@@ -1,10 +1,15 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.quietspace.tone" android:versionCode="100" android:versionName="1.0-rc1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.quietspace.tone" android:versionCode="101" android:versionName="1.0-rc2">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 <application android:icon="@drawable/icon" android:label="静界" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+<service android:name=".Session" android:foregroundServiceType="microphone" android:exported="false"/>
 <activity android:name=".Bench" android:exported="false"/><activity android:name=".Main" android:exported="false"/><activity android:name=".Auto" android:exported="true">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity></application></manifest>
+
 
 
 
