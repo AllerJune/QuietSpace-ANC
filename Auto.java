@@ -31,7 +31,7 @@ public class Auto extends Activity {
   ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);
   page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(54),dp(24),dp(65));
   sc.addView(page);setContentView(sc);
-  label("静界     /     QUIET SPACE      07",15,mint,0);
+  label("静界     /     QUIET SPACE      08",15,mint,0);
   label("自动低频抵消",31,-1,24);
   amount=label("等待连接",15,muted,8);
   status=label("请连接耳机",24,mint,36);
@@ -116,7 +116,7 @@ public class Auto extends Activity {
     System.arraycopy(in,0,window,(frame%20)*800,800);
     if(frame%20==19){
      Tone t=new Tone();
-     boolean found=t.find(window);
+     boolean found=t.findAuto(window);
      double next=found&&t.f>=30&&t.f<=250?t.f:0;
      if(Math.abs(next-hz)>.2)engine.reset();
      hz=next;
@@ -170,6 +170,7 @@ class Monitor {
   return stable?String.format("持续嗡鸣  %.1f Hz",f):"检测到低频 · 正在确认";
  }
 }
+
 
 
 

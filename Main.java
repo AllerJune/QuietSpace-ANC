@@ -182,6 +182,8 @@ class Tone {
  }
  double rms;
  String info="",reason="";
+ boolean automatic;
+ boolean findAuto(short[] a){automatic=true;return find(a);}
  boolean find(short[] a){
   double[] power=new double[321];
   double sum=0;
@@ -189,7 +191,8 @@ class Tone {
   rms=Math.sqrt(sum/a.length);
   info=String.format("输入 %.1f dBFS",20*Math.log10(Math.max(1,rms)/32768));
   if(rms<2){reason="输入过弱或没有录到声音";return false;}
-  for(int i=20;i<=320;i++){
+  boolean weak=automatic&&rms<20;
+  for(int i=automatic?30:20;i<=(automatic?250:320);i++){
    double c=2*Math.cos(tau*i/16000),u=0,v=0;
    for(double x:a){double z=x+c*u-v;v=u;u=z;}
    power[i]=2*(u*u+v*v-c*u*v)/(a.length*sum);
@@ -203,16 +206,16 @@ class Tone {
    for(int i=Math.max(20,base-4);i<=Math.min(320,base+4);i++)power[i]=0;
    double best=0;
    for(int i=-10;i<=10;i++){
-    double h=base+i*.05;if(h<20||h>320)continue;
+    double h=base+i*.05;if(h<20||h>320||(automatic&&(h<30||h>250)))continue;
     double q=measure(a,h);if(q>best){best=q;f=h;}
    }
    if(k<3)peaks+=String.format("  %.1f",f);
-   if(best<.004||Math.sqrt(best)*rms<1.3)continue;
+   if(best<(weak?.009:.004)||Math.sqrt(best)*rms<(weak?.45:1.3))continue;
    double prev=0;boolean good=true;
    for(int j=0;j<5;j++){
     short[] frame=java.util.Arrays.copyOfRange(a,j*3200,(j+1)*3200);
     double q=measure(frame,f);
-    if(q<.002||rms*Math.sqrt(q)<1||(j>0&&Math.abs(wrap(angle-prev-tau*f*.2))>.60)){good=false;break;}
+    if(q<.002||rms*Math.sqrt(q)<(weak?.28:1)||(j>0&&Math.abs(wrap(angle-prev-tau*f*.2))>.60)){good=false;break;}
     prev=angle;
    }
    if(good){
@@ -241,6 +244,7 @@ class Tone {
   return true;
  }
 }
+
 
 
 
