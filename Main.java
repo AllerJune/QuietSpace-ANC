@@ -87,7 +87,7 @@ public class Main extends Activity {
   volume.setProgress(0);play.setText("停止");status.setText("正在检测…");level.setText("输出设备  "+d.getProductName());
   worker=new Thread(()->process(d));worker.start();
  }
- AudioRecord openMic(){
+ static AudioRecord openMic(AudioManager am){
   int[] sources="true".equals(am.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED))?new int[]{9,6,1}:new int[]{6,1};
   for(int src:sources){
    try{
@@ -103,7 +103,7 @@ public class Main extends Activity {
   Thread me=Thread.currentThread();AudioRecord m=null;
   String result="录音失败，请检查权限和麦克风占用";
   try{
-   m=openMic();m.startRecording();short[] a=new short[16000];
+   m=openMic(am);m.startRecording();short[] a=new short[16000];
    int hits=0;String report="",last="";
    for(int j=1;j<=8;j++){
     if(worker!=me||m.read(a,0,a.length)!=a.length)return;
@@ -128,7 +128,7 @@ public class Main extends Activity {
   AudioRecord mic=null;AudioTrack out=null;
   String msg="音频设备不可用";
   try{
-   mic=openMic();
+   mic=openMic(am);
    out=new AudioTrack(3,16000,4,2,Math.max(9600,AudioTrack.getMinBufferSize(16000,4,2)),1);
    if(!out.setPreferredDevice(d)){msg="无法选择此输出";return;}
    short[] scan=new short[16000],buf=new short[3200];
@@ -241,6 +241,7 @@ class Tone {
   return true;
  }
 }
+
 
 
 
