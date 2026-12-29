@@ -31,7 +31,7 @@ public class Auto extends Activity {
   ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);
   page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(54),dp(24),dp(65));
   sc.addView(page);setContentView(sc);
-  label("静界     /     QUIET SPACE      06",15,mint,0);
+  label("静界     /     QUIET SPACE      07",15,mint,0);
   label("自动低频抵消",31,-1,24);
   amount=label("等待连接",15,muted,8);
   status=label("请连接耳机",24,mint,36);
@@ -94,13 +94,20 @@ public class Auto extends Activity {
    for(int k=0;k<3;k++){if(out.write(pcm,0,800)!=800)return;written+=800;}
    mic.startRecording();
    int drops=out.getUnderrunCount();
+   ClockFit fit=new ClockFit();
    Predictor engine=new Predictor();
    Report report=new Report();String info="正在采样";
    double hz=0;
    String reason="正在寻找稳定低频";
    int inputId=-1;
    for(int frame=0;worker==me;frame++){
-    if(mic.read(in,0,800)!=800||worker!=me)return;
+    int pos=0;
+    while(pos<800&&worker==me){
+     int count=mic.read(in,pos,800-pos);
+     if(count<=0){error="麦克风读取中断，请重试";return;}
+     pos+=count;
+    }
+    if(worker!=me)return;
     AudioDeviceInfo dst=out.getRoutedDevice(),src=mic.getRoutedDevice();
     if(dst==null||dst.getId()!=d.getId()||src==null||(inputId!=-1&&src.getId()!=inputId)){
      error="音频路径改变，已停止";return;
@@ -123,15 +130,23 @@ public class Auto extends Activity {
     double dt=timed?Predictor.seconds(rec.nanoTime,rec.framePosition,read,playback.nanoTime,playback.framePosition,written):0;
     read+=800;
     int changed=out.getUnderrunCount();
-    if(changed!=drops){engine.reset();drops=changed;}
+    if(changed!=drops){fit.clear();engine.reset();drops=changed;}
+    double raw=dt;
+    dt=fit.update(timed?(raw==0?-1:raw):0,hz);
     boolean on=engine.fill(in,pcm,hz,dt);
-    if(worker!=me||out.write(pcm,0,800)!=800)return;
+    int sent=0;
+    while(sent<800&&worker==me){
+     int count=out.write(pcm,sent,800-sent);
+     if(count<=0){error="播放中断，请重试";return;}
+     sent+=count;
+    }
+    if(worker!=me)return;
     written+=800;
-    String cause=hz==0?reason:!timed?clock:engine.why;
+    String cause=hz==0?reason:dt==0?(!timed?clock:fit.state):engine.why;
     if(frame>=19)report.add(cause);
     if(frame%5==4){
      String title=on?"正在输出反相声":"静默 · "+cause;
-     String detail=info+"\n"+(timed?String.format("预测跨度 %.1f ms",dt*1000):clock)+"\n"+(report.n==0?"等待首轮采样":report.summary());
+     String detail=info+"\n"+(dt>0?String.format("%s · %.2f ms",fit.state,dt*1000):timed?fit.state:clock)+"\n"+(report.n==0?"等待首轮采样":report.summary());
      runOnUiThread(()->{if(worker==me){status.setText(title);level.setText(detail);}});
     }
    }
@@ -155,5 +170,6 @@ class Monitor {
   return stable?String.format("持续嗡鸣  %.1f Hz",f):"检测到低频 · 正在确认";
  }
 }
+
 
 
