@@ -31,15 +31,16 @@ public class Auto extends Activity {
   ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);
   page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(54),dp(24),dp(65));
   sc.addView(page);setContentView(sc);
-  label("静界     /     QUIET SPACE      04",15,mint,0);
-  label("环境声音",31,-1,24);
+  label("静界     /     QUIET SPACE      05",15,mint,0);
+  label("自动低频抵消",31,-1,24);
   amount=label("等待连接",15,muted,8);
   status=label("请连接耳机",24,mint,36);
   level=label("连接后自动开始",16,-1,16);
   level.setMinHeight(dp(98));level.setPadding(dp(16),dp(14),dp(16),dp(14));fill(level,0xff182e3b);
-  play=label("暂停检测",17,dark,24);fill(play,mint);play.setGravity(17);play.setMinHeight(dp(56));
+  play=label("立即停止",17,dark,24);fill(play,mint);play.setGravity(17);play.setMinHeight(dp(56));
   play.setOnClickListener(v->{paused=worker!=null;asked=false;sync();});
-  label("只检测，不播放声音。麦克风仅在本页开启，离开页面或断开设备即停止。声音仅在本机分析，不保存录音。",14,muted,18);
+  label("实验模式 · 30–250 Hz 单频反相输出。无法测量耳内效果，声音变响请立即停止。麦克风仅在本页开启，离开页面或断开设备即停止。声音仅在本机分析，不保存录音。",14,muted,18);
+  TextView clear=label("关闭自动启用",14,muted,14);clear.setMinHeight(dp(44));clear.setOnClickListener(v->{approved=false;getSharedPreferences("auto",0).edit().clear().apply();paused=true;sync();});
   TextView lab=label("单频抵消实验  ›",16,mint,28);lab.setMinHeight(dp(48));
   lab.setOnClickListener(v->startActivity(new android.content.Intent(this,Main.class)));
   label("仅用于台架测试。相位不匹配可能使噪声变响。",13,muted,0);
@@ -63,37 +64,81 @@ public class Auto extends Activity {
   halt();play.setEnabled(d!=null);play.setAlpha(d==null?.45f:1f);
   amount.setText(d==null?"支持有线、USB 和蓝牙音频":"已连接  ·  "+d.getProductName());
   if(d==null){status.setText("请连接耳机");level.setText("连接设备后自动检测\n麦克风已关闭");play.setText("等待连接");return;}
-  if(paused){status.setText("已暂停");level.setText("麦克风已关闭");play.setText("恢复检测");return;}
+  if(paused){status.setText("已暂停");level.setText("麦克风已关闭");play.setText("恢复自动模式");return;}
   if(!granted){
    status.setText("需要麦克风权限");level.setText("请允许录音。若未弹出授权框，请在系统设置中开启麦克风权限。");play.setText("允许麦克风");
    if(!asked){asked=true;requestPermissions(new String[]{"android.permission.RECORD_AUDIO"},1);}return;
   }
-  current=d.getId();status.setText("正在听取环境声…");level.setText("正在连接麦克风");play.setText("暂停检测");
-  worker=new Thread(this::listen);worker.start();
+  if(!approved&&!getSharedPreferences("auto",0).getBoolean("optIn5",false)){
+   paused=true;
+   new AlertDialog.Builder(this).setTitle("开启自动反相输出？").setMessage("请先调低媒体音量，取下耳机做台架测试。手机无法测量耳内相位，声音可能变响。启用后，在本页连接外接音频设备会自动输出，包括部分蓝牙音箱。").setCancelable(false).setNegativeButton("暂不开启",(x,y)->sync()).setPositiveButton("开启自动模式",(x,y)->{approved=true;getSharedPreferences("auto",0).edit().putBoolean("optIn5",true).apply();paused=false;sync();}).show();
+   return;
+  }
+  current=d.getId();status.setText("正在听取环境声…");level.setText("正在连接麦克风");play.setText("立即停止");
+  final AudioDeviceInfo route=d;worker=new Thread(()->startAuto(route));worker.start();
  }
- void listen(){
-  Thread me=Thread.currentThread();AudioRecord m=null;
+ boolean approved;
+ void startAuto(AudioDeviceInfo d){
+  final Thread me=Thread.currentThread();
+  AudioRecord mic=null;AudioTrack out=null;
+  String error="音频设备不可用，请重新连接";
   try{
-   m=Main.openMic(am);m.startRecording();
-   short[] a=new short[16000];Monitor model=new Monitor();
-   while(worker==me){
-    int off=0;
-    while(off<a.length&&worker==me){
-     int n=m.read(a,off,Math.min(1600,a.length-off));if(n<=0)return;off+=n;
+   android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
+   mic=Main.openMic(am);
+   out=new AudioTrack(3,16000,4,2,Math.max(6400,AudioTrack.getMinBufferSize(16000,4,2)),1);
+   if(!out.setPreferredDevice(d)){error="无法选择耳机输出";return;}
+   short[] in=new short[800],pcm=new short[800],window=new short[16000];
+   AudioTimestamp rec=new AudioTimestamp(),playback=new AudioTimestamp();
+   long read=0,written=0;
+   out.play();
+   for(int k=0;k<3;k++){if(out.write(pcm,0,800)!=800)return;written+=800;}
+   mic.startRecording();
+   int drops=out.getUnderrunCount();
+   Predictor engine=new Predictor();
+   double hz=0;
+   String reason="正在寻找稳定低频";
+   int inputId=-1;
+   for(int frame=0;worker==me;frame++){
+    if(mic.read(in,0,800)!=800||worker!=me)return;
+    AudioDeviceInfo dst=out.getRoutedDevice(),src=mic.getRoutedDevice();
+    if(dst==null||dst.getId()!=d.getId()||src==null||(inputId!=-1&&src.getId()!=inputId)){
+     error="音频路径改变，已停止";return;
     }
-    if(worker!=me)return;
-    Tone t=new Tone();boolean hit=t.find(a);
-    String title=model.update(hit,t.f,t.rms);
-    AudioDeviceInfo input=m.getRoutedDevice();
-    String detail=(input==null?"麦克风":input.getType()==15?"手机麦克风":input.getProductName())+"  ·  "+t.info.replace("锁定","频率");
-    runOnUiThread(()->{if(worker==me){status.setText(title);level.setText(detail);}});
+    inputId=src.getId();
+    System.arraycopy(in,0,window,(frame%20)*800,800);
+    if(frame%20==19){
+     Tone t=new Tone();
+     boolean found=t.find(window);
+     double next=found&&t.f>=30&&t.f<=250?t.f:0;
+     if(Math.abs(next-hz)>.2)engine.reset();
+     hz=next;
+     reason=found?"超出自动输出频段":t.reason;
+    }
+    long now=System.nanoTime();
+    boolean timed=mic.getTimestamp(rec,AudioTimestamp.TIMEBASE_MONOTONIC)==0&&out.getTimestamp(playback)
+     &&Math.abs(now-rec.nanoTime)<500000000L&&Math.abs(now-playback.nanoTime)<500000000L;
+    double dt=timed?Predictor.seconds(rec.nanoTime,rec.framePosition,read,playback.nanoTime,playback.framePosition,written):0;
+    read+=800;
+    int changed=out.getUnderrunCount();
+    if(changed!=drops){engine.reset();drops=changed;}
+    boolean on=engine.fill(in,pcm,hz,dt);
+    if(worker!=me||out.write(pcm,0,800)!=800)return;
+    written+=800;
+    if(frame%5==4){
+     String title=on?"正在输出反相声":"自动模式 · 静默";
+     String detail=hz==0?reason:!timed?"系统没有提供可靠时间戳":String.format("%.2f Hz   ·   预测跨度 %.1f ms\n%s",hz,dt*1000,on?"已跟踪麦克风相位，耳内效果未知":"等待相位和时序稳定");
+     runOnUiThread(()->{if(worker==me){status.setText(title);level.setText(detail);}});
+    }
    }
   }catch(RuntimeException ignored){}
   finally{
-   if(m!=null)m.release();
-   runOnUiThread(()->{if(worker==me){halt();status.setText("麦克风不可用");level.setText("请检查录音权限或其他应用占用");play.setText("重新连接");}});
+   if(out!=null){try{out.pause();out.flush();}catch(RuntimeException ignored){}out.release();}
+   if(mic!=null)mic.release();
+   String message=error;
+   runOnUiThread(()->{if(worker==me){halt();status.setText(message);level.setText("已停止输出");play.setText("重试");}});
   }
  }
+
 }
 class Monitor {
  double previous=-1;
@@ -105,3 +150,4 @@ class Monitor {
   return stable?String.format("持续嗡鸣  %.1f Hz",f):"检测到低频 · 正在确认";
  }
 }
+
