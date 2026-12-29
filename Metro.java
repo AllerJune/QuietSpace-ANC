@@ -8,10 +8,18 @@ final class Metro {
  final double[] gain=new double[N],last=new double[N];
  final int[] age=new int[N];
  final double[] mix=new double[800];
+ final Tracker[] trackers=new Tracker[257];
+ Metro reference;
+ boolean agrees(int k){
+  if(frames<21)return false;
+  for(int i=Math.max(31,k-1);i<=Math.min(256,k+1);i++)
+   if(power[i]>power[i-1]&&power[i]>=power[i+1]&&power[i]>N*N*.01)return true;
+  return false;
+ }
  int frames,active,candidates;
  String why="正在分析",info="";
- Metro(){for(int i=0;i<N;i++)win[i]=.5-.5*Math.cos(W*i/N);}
- void reset(){frames=0;Arrays.fill(age,0);Arrays.fill(gain,0);}
+ Metro(){for(int k=31;k<=256;k++)trackers[k]=new Tracker();for(int i=0;i<N;i++)win[i]=.5-.5*Math.cos(W*i/N);}
+ void reset(){for(int k=31;k<=256;k++)trackers[k].clear();frames=0;Arrays.fill(age,0);Arrays.fill(gain,0);}
  double wrap(double v){return Math.IEEEremainder(v,W);}
  void fft(){
   for(int i=0,j=0;i<N;i++){
@@ -55,13 +63,16 @@ final class Metro {
    if(power[k]>strongest){strongest=power[k];peak=bin;}
    double amp=4*Math.sqrt(power[k])/N;
    if(power[k]<=power[k-1]||power[k]<power[k+1]||amp<Math.max(.4,rms*.015)||f<30||f>250||Math.abs(f-bin)>.75){
-    age[k]=0;gain[k]=0;continue;
+    age[k]=0;gain[k]=0;trackers[k].clear();continue;
    }
    candidates++;
+   if(reference!=null&&!reference.agrees(k)){age[k]=0;gain[k]=0;trackers[k].clear();continue;}
+   f=trackers[k].add(f,amp/rms);
+   freq[row][k]=f;
    // Compare a forecast made one horizon ago with the current measured phase.
    if(frames<22+hops||Math.abs(wrap(ph-history[old][k]-W*freq[old][k]*hops*.05))>.45||
       Math.abs(f-freq[old][k])>.12||Math.abs(f-freq[prev][k])>.07){
-    age[k]=0;gain[k]=0;continue;
+    age[k]=0;gain[k]=0;trackers[k].clear();continue;
    }
    double angle=ph+W*f*(.512+dt-.05)+Math.PI;
    double diff=wrap(angle-last[k]);last[k]=angle+W*f*.05;
@@ -81,4 +92,5 @@ final class Metro {
   return on;
  }
 }
+
 

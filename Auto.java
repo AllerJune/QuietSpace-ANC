@@ -32,15 +32,15 @@ public class Auto extends Activity {
   page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(54),dp(24),dp(65));
   sc.addView(page);setContentView(sc);
 
-  label("静界    /    1.0 RC2",15,mint,6);
-  label("自动低频实验",28,-1,16);
+  label("静界    /    2.0 Alpha 1",15,mint,6);
+  label("自适应低频实验",28,-1,16);
   amount=label("",16,muted,22);status=label("",21,mint,12);level=label("",14,-1,14);
   level.setPadding(dp(15),dp(15),dp(15),dp(15));fill(level,0xff182e3b);
   play=label("",17,dark,20);play.setGravity(17);play.setMinHeight(dp(56));fill(play,mint);
   play.setOnClickListener(v->{
    if(worker!=null){halt();return;}
    if(Session.running){stopListening();return;}
-   new AlertDialog.Builder(this).setTitle("开启连接监听？").setMessage("连接蓝牙或有线耳机后会使用麦克风并尝试播放反相声，锁屏后继续。蓝牙音箱也可能匹配。请调低音量，先取下耳机测试。可能变响，未验证耳内降噪。").setPositiveButton("开启",(x,y)->enable()).setNegativeButton("取消",null).show();
+   new AlertDialog.Builder(this).setTitle("开启连接监听？").setMessage("优先尝试蓝牙通话模式，可能降低音质。会尝试同时使用耳机和手机麦克风并尝试播放反相声，锁屏后继续。蓝牙音箱也可能匹配。请调低通话和媒体音量，先取下耳机测试。可能变响，未验证耳内降噪。").setPositiveButton("开启",(x,y)->enable()).setNegativeButton("取消",null).show();
   });
   label("连接后自动尝试抵消稳定低频。没有可预测成分时静默。不保存录音。可在通知或此页停止。",14,muted,16);
   TextView check=link("耳机输出自检");check.setOnClickListener(v->{stopListening();probe();});
@@ -135,6 +135,7 @@ class Probe {
   }
  }
 }
+
 
 
 
