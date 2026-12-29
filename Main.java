@@ -1,0 +1,158 @@
+package cn.quietspace.tone;
+import android.app.*;
+import android.os.*;
+import android.media.*;
+import android.widget.*;
+import android.view.*;
+import android.graphics.drawable.*;
+import java.util.Random;
+
+public class Main extends Activity {
+ AudioManager am;
+ LinearLayout page;
+ TextView status,level,amount,play;
+ TextView[] options=new TextView[3];
+ volatile int phase,strength;
+ volatile Thread worker;
+ int mint=0xff90ead4, muted=0xffa2bbc2, dark=0xff0c1923;
+ int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+ void fill(View v,int c){
+  GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(dp(22));v.setBackground(g);
+ }
+ TextView label(String s,int size,int color,int gap){
+  TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
+  LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(gap);
+  page.addView(t,p);return t;
+ }
+
+ void slider(boolean angle){
+  TextView t=label(angle?"相位补偿   0°":"输出   0 / 100",16,-1,19);
+  SeekBar s=new SeekBar(this);s.setMax(angle?360:100);s.setMinHeight(dp(52));page.addView(s);
+  s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar b,int p,boolean u){
+    if(angle){phase=p;t.setText("相位补偿   "+p+"°");}
+    else{strength=p;t.setText("输出   "+p+" / 100");}
+   }
+   public void onStartTrackingTouch(SeekBar b){}
+   public void onStopTrackingTouch(SeekBar b){}
+  });
+  if(!angle)volume=s;
+ }
+ SeekBar volume;
+ public void onCreate(Bundle b){
+  super.onCreate(b);am=getSystemService(AudioManager.class);
+  ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);
+  page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(46),dp(24),dp(65));
+  sc.addView(page);setContentView(sc);
+  label("静界    /    ANC LAB     01",15,mint,8);
+  label("单频抵消实验",30,-1,16);
+  label("50 – 200 Hz    ·    每轮 15 秒",15,muted,6);
+  status=label("请连接耳机",18,mint,24);
+  level=label("等待检测稳定嗡鸣",14,muted,5);
+  slider(true);slider(false);
+  play=label("检测并开始实验",17,dark,12);fill(play,mint);play.setGravity(17);play.setMinHeight(dp(56));
+  play.setOnClickListener(x->{if(worker!=null)stop("已停止");else begin();});
+  label("建议先在测试台验证。确认媒体输出为耳机并调低系统音量。锁定后从零缓慢增加输出，微调相位，随时归零对比。\n\n相位错误会让声音变响，请立即停止。手机无法测得耳内降噪量。蓝牙延迟变化可能导致失锁。",14,muted,20);
+  am.registerAudioDeviceCallback(cb,null);
+ }
+ boolean ok(int t){return t==3||t==4||t==8||t==22||t==26||t==11||t==12;}
+ AudioDeviceInfo device(){
+  for(AudioDeviceInfo a:am.getDevices(2))if(ok(a.getType()))return a;
+  return null;
+ }
+ AudioDeviceCallback cb=new AudioDeviceCallback(){
+  public void onAudioDevicesAdded(AudioDeviceInfo[] a){if(worker==null&&device()!=null)status.setText("检测到 "+device().getProductName());}
+  public void onAudioDevicesRemoved(AudioDeviceInfo[] a){for(AudioDeviceInfo d:a)if(ok(d.getType()))stop("设备已断开");}
+ };
+ public void onDestroy(){am.unregisterAudioDeviceCallback(cb);super.onDestroy();}
+ public void onPause(){stop("已暂停");super.onPause();}
+ public void onRequestPermissionsResult(int c,String[] p,int[] r){
+  status.setText(r.length>0&&r[0]==0?"授权成功，请再次点击检测":"需要麦克风权限");
+ }
+ void stop(String s){
+  worker=null;play.setText("检测并开始实验");status.setText(s);level.setText("麦克风已停用");volume.setProgress(0);
+ }
+ void begin(){
+  AudioDeviceInfo d=device();
+  if(d==null){status.setText("请连接耳机");return;}
+  if(checkSelfPermission("android.permission.RECORD_AUDIO")!=0){requestPermissions(new String[]{"android.permission.RECORD_AUDIO"},1);return;}
+  volume.setProgress(0);play.setText("停止");status.setText("正在检测…");level.setText("输出设备  "+d.getProductName());
+  worker=new Thread(()->process(d));worker.start();
+ }
+ void process(AudioDeviceInfo d){
+  Thread me=Thread.currentThread();
+  AudioRecord mic=null;AudioTrack out=null;
+  String msg="音频设备不可用";
+  try{
+   mic=new AudioRecord(6,16000,16,2,Math.max(32000,AudioRecord.getMinBufferSize(16000,16,2)));
+   for(AudioDeviceInfo a:am.getDevices(1))if(a.getType()==15)mic.setPreferredDevice(a);
+   out=new AudioTrack(3,16000,4,2,Math.max(9600,AudioTrack.getMinBufferSize(16000,4,2)),1);
+   if(!out.setPreferredDevice(d)){msg="无法选择此输出";return;}
+   short[] scan=new short[16000],buf=new short[3200];
+   mic.startRecording();
+   if(mic.read(scan,0,scan.length)!=scan.length||worker!=me)return;
+   Tone t=new Tone();
+   if(!t.find(scan)){msg="未找到占主导的稳定低频";return;}
+   out.write(buf,0,buf.length);out.play();out.write(buf,0,buf.length);
+   int drops=out.getUnderrunCount();
+   for(int j=0;j<75&&worker==me;j++){
+    if(mic.read(buf,0,buf.length)!=buf.length)return;
+    AudioDeviceInfo route=out.getRoutedDevice();
+    if(route==null||route.getId()!=d.getId()){msg="输出路径不匹配，已停止";return;}
+    if(out.getUnderrunCount()!=drops){msg="播放中断，请重新检测";return;}
+    if(!t.render(buf,phase,strength)){msg="信号不稳定，已停止";return;}
+    if(worker!=me||out.write(buf,0,buf.length)!=buf.length)return;
+    String line=String.format("跟踪 %.1f Hz   ·   剩余 %d 秒",t.f,15-j/5);
+    runOnUiThread(()->{if(worker==me)status.setText(line);});
+   }
+   msg="本轮结束";
+  }catch(RuntimeException e){msg="无法使用此音频路径";}
+  finally{
+   if(out!=null)out.release();if(mic!=null)mic.release();
+   String s=msg;runOnUiThread(()->{if(worker==me)stop(s);});
+  }
+ }
+}
+
+class Tone {
+ double f,angle,expected,last,gain;
+ boolean first=true;
+ static final double tau=2*Math.PI;
+ double wrap(double x){return Math.atan2(Math.sin(x),Math.cos(x));}
+ double measure(short[] a,double hz){
+  double w=tau*hz/16000,c=Math.cos(w),s=Math.sin(w),x=1,y=0,re=0,im=0,p=0,xx=0,yy=0,xy=0;
+  for(double v:a){
+   xx+=x*x;yy+=y*y;xy+=x*y;re+=x*v;im-=y*v;p+=v*v;
+   double z=c*x-s*y;y=s*x+c*y;x=z;
+  }
+  angle=Math.atan2(im*xx+re*xy,re*yy+im*xy);
+  return p<a.length*100?0:2*(re*re+im*im)/(a.length*p);
+ }
+ boolean find(short[] a){
+  double best=0;
+  for(int i=50;i<=200;i++){double q=measure(a,i);if(q>best){best=q;f=i;}}
+  double base=f;
+  for(int i=-10;i<=10;i++){
+   double h=base+i*.05,q=measure(a,h);
+   if(h>=50&&h<=200&&q>best){best=q;f=h;}
+  }
+  return best>.45;
+ }
+ boolean render(short[] a,int phase,int strength){
+  if(measure(a,f)<.35)return false;
+  double step=tau*f/16000;
+  if(!first&&Math.abs(wrap(angle-expected))>.65)return false;
+  expected=angle+step*a.length;
+  double start=expected+Math.PI+Math.toRadians(phase);
+  if(first)last=start;
+  first=false;
+  double err=wrap(start-last);
+  for(int i=0;i<a.length;i++){
+   gain=strength==0?0:gain+(strength*4-gain)*.002;
+   a[i]=(short)Math.round(gain*Math.cos(last+step*i+err*i/a.length));
+  }
+  last=start+step*a.length;
+  return true;
+ }
+}
+
