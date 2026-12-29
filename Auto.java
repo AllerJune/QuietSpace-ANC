@@ -31,13 +31,14 @@ public class Auto extends Activity {
   ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);
   page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(54),dp(24),dp(65));
   sc.addView(page);setContentView(sc);
-  label("静界     /     QUIET SPACE      08",15,mint,0);
+  label("静界     /     QUIET SPACE      09",15,mint,0);
   label("自动低频抵消",31,-1,24);
   amount=label("等待连接",15,muted,8);
   status=label("请连接耳机",24,mint,36);
   level=label("连接后自动开始",16,-1,16);
   level.setMinHeight(dp(98));level.setPadding(dp(16),dp(14),dp(16),dp(14));fill(level,0xff182e3b);
   play=label("立即停止",17,dark,24);fill(play,mint);play.setGravity(17);play.setMinHeight(dp(56));
+  TextView check=label("耳机输出自检 · 两声短音",16,mint,10);check.setGravity(17);check.setMinHeight(dp(50));fill(check,0xff214c4d);check.setOnClickListener(v->probe());
   play.setOnClickListener(v->{paused=worker!=null;asked=false;sync();});
   label("实验模式 · 30–250 Hz 单频反相输出。无法测量耳内效果，声音变响请立即停止。麦克风仅在本页开启，离开页面或断开设备即停止。声音仅在本机分析，不保存录音。",14,muted,18);
   TextView clear=label("关闭自动启用",14,muted,14);clear.setMinHeight(dp(44));clear.setOnClickListener(v->{approved=false;getSharedPreferences("auto",0).edit().clear().apply();paused=true;sync();});
@@ -78,6 +79,39 @@ public class Auto extends Activity {
   final AudioDeviceInfo route=d;worker=new Thread(()->startAuto(route));worker.start();
  }
  boolean approved;
+ void probe(){
+  AudioDeviceInfo selected=null;
+  for(AudioDeviceInfo a:am.getDevices(2))if(Monitor.supports(a.getType())){selected=a;break;}
+  if(selected==null){status.setText("请先连接耳机");return;}
+  if(am.getStreamVolume(3)==0){status.setText("媒体音量为零");return;}
+  final AudioDeviceInfo d=selected;
+  paused=true;sync();
+  new AlertDialog.Builder(this).setTitle("播放两声短音？").setMessage("输出设备："+d.getProductName()+"。先调低媒体音量。自检不使用麦克风，结束后保持暂停。").setNegativeButton("取消",null).setPositiveButton("播放",(x,y)->{
+   if(!active)return;
+   status.setText("正在自检");play.setText("立即停止");
+   worker=new Thread(()->testRoute(d));worker.start();
+  }).show();
+ }
+ void testRoute(AudioDeviceInfo d){
+  Thread me=Thread.currentThread();AudioTrack a=null;String result="自检失败：无法播放";
+  try{
+   a=new AudioTrack(3,16000,4,2,Math.max(6400,AudioTrack.getMinBufferSize(16000,4,2)),1);
+   if(!a.setPreferredDevice(d))return;
+   a.play();short[] buf=new short[800];
+   for(int j=0;j<80&&worker==me;j++){
+    AudioDeviceInfo r=a.getRoutedDevice();
+    if(j>=8&&(r==null||r.getId()!=d.getId())){result="输出路径不匹配，已中止";return;}
+    Probe.block(j,buf);
+    if(worker!=me||a.write(buf,0,800)!=800)return;
+    if(j>=26&&a.getPlaybackHeadPosition()>=16000){result="系统播放进度已越过两声短音";return;}
+   }
+   result="未确认播放进度";
+  }catch(RuntimeException ignored){}
+  finally{
+   if(a!=null){try{a.pause();a.flush();}catch(RuntimeException ignored){}a.release();}
+   String s=result;runOnUiThread(()->{if(worker==me){halt();status.setText(s);level.setText("请记录是否听到两声。点恢复自动模式继续检测。");play.setText("恢复自动模式");}});
+  }
+ }
  void startAuto(AudioDeviceInfo d){
   final Thread me=Thread.currentThread();
   AudioRecord mic=null;AudioTrack out=null;
@@ -97,6 +131,7 @@ public class Auto extends Activity {
    ClockFit fit=new ClockFit();
    Predictor engine=new Predictor();
    Report report=new Report();String info="正在采样";
+   int scanned=0,locked=0,ticks=0,ready=0,emitted=0;
    double hz=0;
    String reason="正在寻找稳定低频";
    int inputId=-1;
@@ -119,7 +154,7 @@ public class Auto extends Activity {
      boolean found=t.findAuto(window);
      double next=found&&t.f>=30&&t.f<=250?t.f:0;
      if(Math.abs(next-hz)>.2)engine.reset();
-     hz=next;
+     hz=next;scanned++;if(hz>0)locked++;
      info=t.info;reason=found?"超出 30–250 Hz":t.reason;
     }
     long now=System.nanoTime();
@@ -143,10 +178,10 @@ public class Auto extends Activity {
     if(worker!=me)return;
     written+=800;
     String cause=hz==0?reason:dt==0?(!timed?clock:fit.state):engine.why;
-    if(frame>=19)report.add(cause);
+    if(frame>=19){report.add(cause);ticks++;if(dt>0)ready++;if(on)emitted++;}
     if(frame%5==4){
      String title=on?"正在输出反相声":"静默 · "+cause;
-     String detail=info+"\n"+(dt>0?String.format("%s · %.2f ms",fit.state,dt*1000):timed?fit.state:clock)+"\n"+(report.n==0?"等待首轮采样":report.summary());
+     String detail=info+"\n"+(dt>0?String.format("%s · %.2f ms",fit.state,dt*1000):timed?fit.state:clock)+"\n"+(report.n==0?"等待首轮采样":report.summary())+"\n累计锁频 "+locked+"/"+scanned+" 次 · 时序就绪 "+ready+"/"+ticks+" 帧\n反相输出 "+emitted+" 帧 · 媒体音量 "+am.getStreamVolume(3)+"/"+am.getStreamMaxVolume(3);
      runOnUiThread(()->{if(worker==me){status.setText(title);level.setText(detail);}});
     }
    }
@@ -174,3 +209,14 @@ class Monitor {
 
 
 
+
+class Probe {
+ static void block(int frame,short[] samples){
+  int start=frame<14?8:15;
+  for(int i=0;i<samples.length;i++){
+   int n=(frame-start)*800+i;
+   double envelope=Math.min(1,Math.min(n,3199-n)/240.0);
+   samples[i]=n<0||n>=3200?0:(short)Math.round(512*envelope*Math.sin(2*Math.PI*(start==8?440:660)*n/16000));
+  }
+ }
+}
