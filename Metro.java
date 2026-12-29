@@ -38,6 +38,19 @@ final class Metro {
    }
   }
  }
+ // Compare an earlier estimate to a fresh 200 ms observation centered
+ // 100 ms before the current input end. No future samples are used.
+ boolean verifies(int k,int old,int hops,double amp){
+  double f=freq[old][k],w=W*f/2000;
+  double re=0,im=0,total=0;
+  for(int j=-200;j<200;j++){
+   double a=ring[N-200+j],v=a*(1+Math.cos(Math.PI*j/200));
+   re+=v*Math.cos(w*j);im-=v*Math.sin(w*j);total+=a*a;
+  }
+  double measured=Math.hypot(re,im)/200;
+  if(measured<amp*.55||measured>amp*1.7||measured*measured*400<total*.06)return false;
+  return Math.abs(wrap(Math.atan2(im,re)-history[old][k]-W*f*(.412+.05*hops)))<.42;
+ }
  boolean fill(short[] in,short[] out,double dt){
   Arrays.fill(out,(short)0);Arrays.fill(mix,0);active=candidates=0;
   double energy=0;
@@ -74,23 +87,28 @@ final class Metro {
       Math.abs(f-freq[old][k])>.12||Math.abs(f-freq[prev][k])>.07){
     age[k]=0;gain[k]=0;trackers[k].clear();continue;
    }
-   double angle=ph+W*f*(.512+dt-.05)+Math.PI;
+   if(!verifies(k,old,hops,amp)){age[k]=0;gain[k]=0;continue;}
+   double angle=ph+W*f*(.512+dt-.05-3.5/16000)+Math.PI;
    double diff=wrap(angle-last[k]);last[k]=angle+W*f*.05;
    if(age[k]>0&&Math.abs(diff)>.55)age[k]=0;
    if(++age[k]<8||active>=4){gain[k]=0;continue;}
    active++;
-   double target=Math.min(12,amp*.12);
+   double target=Math.min(24,amp*.46);
    for(int i=0;i<800;i++){
     gain[k]+=.001*(target-gain[k]);
     mix[i]+=gain[k]*Math.cos(angle-diff+(W*f/16000+diff/800)*i);
    }
   }
+  double peakMix=0;
+  for(double v:mix)peakMix=Math.max(peakMix,Math.abs(v));
+  double scale=48/Math.max(48,peakMix);
   boolean on=false;
-  for(int i=0;i<800;i++){out[i]=(short)Math.round(mix[i]);if(out[i]!=0)on=true;}
-  why=on?"已写入反相声":active>0?"低于输出精度":"未找到可预测的连续音";
+  for(int i=0;i<800;i++){out[i]=(short)Math.round(mix[i]*scale);if(out[i]!=0)on=true;}
+  why=on?"已写入反相声":active>0?"低于输出精度":"未通过低频预测验证";
   if(frames%5==0)info=String.format("最强频带 %.1f Hz · 候选 %d · 跟踪 %d",peak,candidates,active);
   return on;
  }
 }
+
 
 

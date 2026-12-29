@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.quietspace.tone" android:versionCode="200" android:versionName="2.0-alpha1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.quietspace.tone" android:versionCode="210" android:versionName="2.1-alpha1">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -11,6 +11,7 @@
 <activity android:name=".Bench" android:exported="false"/><activity android:name=".Main" android:exported="false"/><activity android:name=".Auto" android:exported="true">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity></application></manifest>
+
 
 
 

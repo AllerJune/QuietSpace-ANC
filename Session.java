@@ -81,8 +81,9 @@ public class Session extends Service {
    short[] in=new short[800],pcm=new short[800];
    AudioTimestamp rec=new AudioTimestamp(),playback=new AudioTimestamp();
    long read=0,written=0;
+   if(worker!=me)return;
    out.play();
-   for(int k=0;k<3;k++){if(out.write(pcm,0,800)!=800)return;written+=800;}
+   for(int k=0;k<2;k++){if(out.write(pcm,0,800)!=800)return;written+=800;}
    mic.startRecording();
    if(voice&&!single){
     try{second=Main.openMic(am);second.startRecording();}
@@ -142,9 +143,18 @@ public class Session extends Service {
     boolean timed=clock.isEmpty();
     double dt=timed?Predictor.seconds(rec.nanoTime,rec.framePosition,read,playback.nanoTime,playback.framePosition,written):0;
     read+=800;
+    boolean rawReset=false;
     int changed=out.getUnderrunCount();
-    if(changed!=drops){fit.clear();engine.reset();drops=changed;}
-    double raw=dt;
+    if(changed!=drops){
+     fit.clear();engine.reset();drops=changed;
+     if(written-read<2400){
+      java.util.Arrays.fill(pcm,(short)0);
+      if(worker!=me||out.write(pcm,0,800)!=800)return;
+      written+=800;
+     }
+     rawReset=true;
+    }
+    double raw=dt;if(rawReset)timed=false;
     dt=fit.update(timed?(raw==0?-1:raw):0,hz);
     boolean on=engine.fill(in,pcm,dt);
     info=(voice?"耳机麦克风":src.getType()==15?"手机麦克风":"输入 "+src.getProductName())+(dual?" + 手机参考":"")+" → "+dst.getProductName()+(voice?"（通话）":"（媒体）")+"\n"+engine.info;
@@ -183,4 +193,5 @@ public class Session extends Service {
 final class Route {
  static int rank(int t){return t==26||t==8?2:t==3||t==4||t==22?1:0;}
 }
+
 
