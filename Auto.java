@@ -31,8 +31,8 @@ public class Auto extends Activity {
   ScrollView sc=new ScrollView(this);sc.setBackgroundColor(dark);
   page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(24),dp(54),dp(24),dp(65));
   sc.addView(page);setContentView(sc);
-  label("静界     /     QUIET SPACE      10",15,mint,0);
-  label("自动低频抵消 · 高灵敏",31,-1,24);
+  label("静界     /     QUIET SPACE      11",15,mint,0);
+  label("自动低频抵消",31,-1,24);
   amount=label("等待连接",15,muted,8);
   status=label("请连接耳机",24,mint,36);
   level=label("连接后自动开始",16,-1,16);
@@ -131,6 +131,7 @@ public class Auto extends Activity {
    ClockFit fit=new ClockFit();
    Predictor engine=new Predictor();
    Report report=new Report();String info="正在采样";
+   Tone t=new Tone();String blocked="尚无记录";
    int scanned=0,locked=0,ticks=0,ready=0,emitted=0;
    double hz=0;
    String reason="正在寻找稳定低频";
@@ -150,10 +151,11 @@ public class Auto extends Activity {
     inputId=src.getId();
     System.arraycopy(in,0,window,(frame%20)*800,800);
     if(frame%20==19){
-     Tone t=new Tone();
+
      boolean found=t.findAuto(window);
      double next=found&&t.f>=30&&t.f<=250?t.f:0;
-     if(Math.abs(next-hz)>.2)engine.reset();
+     if(Math.abs(next-hz)>.2||engine.buried!=t.buried)engine.reset();
+     engine.buried=t.buried;
      hz=next;scanned++;if(hz>0)locked++;
      info=t.info;reason=found?"超出 30–250 Hz":t.reason;
     }
@@ -178,10 +180,11 @@ public class Auto extends Activity {
     if(worker!=me)return;
     written+=800;
     String cause=hz==0?reason:dt==0?(!timed?clock:fit.state):engine.why;
+    if(hz>0&&!on&&!cause.startsWith("等待连续")&&!cause.startsWith("累积"))blocked=cause;
     if(frame>=19){report.add(cause);ticks++;if(dt>0)ready++;if(on)emitted++;}
     if(frame%5==4){
      String title=on?"正在输出反相声":"静默 · "+cause;
-     String detail=info+"\n"+(dt>0?String.format("%s · %.2f ms",fit.state,dt*1000):timed?fit.state:clock)+"\n"+(report.n==0?"等待首轮采样":report.summary())+"\n累计锁频 "+locked+"/"+scanned+" 次 · 时序就绪 "+ready+"/"+ticks+" 帧\n反相输出 "+emitted+" 帧 · 媒体音量 "+am.getStreamVolume(3)+"/"+am.getStreamMaxVolume(3);
+     String detail=info+"\n"+(dt>0?String.format("%s · %.2f ms",fit.state,dt*1000):timed?fit.state:clock)+"\n"+(report.n==0?"等待首轮采样":report.summary())+"\n最近锁频后阻因 · "+blocked+"\n累计锁频 "+locked+"/"+scanned+" 次 · 时序就绪 "+ready+"/"+ticks+" 帧\n反相输出 "+emitted+" 帧 · 媒体音量 "+am.getStreamVolume(3)+"/"+am.getStreamMaxVolume(3);
      runOnUiThread(()->{if(worker==me){status.setText(title);level.setText(detail);}});
     }
    }
@@ -220,4 +223,5 @@ class Probe {
   }
  }
 }
+
 

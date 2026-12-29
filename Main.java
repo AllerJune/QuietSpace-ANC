@@ -183,8 +183,38 @@ class Tone {
  double rms;
  String info="",reason="";
  boolean automatic;
- boolean findAuto(short[] a){automatic=true;return find(a);}
+ short[] prior;
+ boolean buried;
+ boolean findAuto(short[] a){
+  automatic=true;buried=false;
+  boolean found=find(a);
+  short[] old=prior;prior=a.clone();
+  if(found||old==null||rms<20)return found;
+  short[] pair=new short[32000];
+  System.arraycopy(old,0,pair,0,16000);
+  System.arraycopy(a,0,pair,16000,16000);
+  double best=.00155,choice=0;
+  for(double candidate:candidates){
+   if(candidate==0)continue;
+   for(int j=-6;j<=6;j++){
+    double hz=candidate+j*.05;
+    if(hz<30||hz>250)continue;
+    double q=measure(pair,hz);
+    if(q<=best)continue;
+    double first=measure(old,hz),phase=angle;
+    double second=measure(a,hz);
+    if(Math.min(first,second)<.0008||Math.abs(wrap(angle-phase-tau*hz))>.37)continue;
+    best=q;choice=hz;
+   }
+  }
+  if(choice==0)return false;
+  f=choice;buried=true;reason="双窗锁定";
+  info+=String.format("\n两秒锁定 %.2f Hz · %.2f%%",f,best*100);
+  return true;
+ }
+ final double[] candidates=new double[5];
  boolean find(short[] a){
+  java.util.Arrays.fill(candidates,0);reason="";f=0;
   double[] power=new double[321];
   double sum=0;
   for(double x:a)sum+=x*x;
@@ -209,6 +239,7 @@ class Tone {
     double h=base+i*.05;if(h<20||h>320||(automatic&&(h<30||h>250)))continue;
     double q=measure(a,h);if(q>best){best=q;f=h;}
    }
+   candidates[k]=f;
    if(k<3)peaks+=String.format("  %.1f",f);
    if(best<(weak?.0025:.004)||Math.sqrt(best)*rms<(weak?.18:1.3))continue;
    double prev=0;boolean good=true;
@@ -244,6 +275,7 @@ class Tone {
   return true;
  }
 }
+
 
 
 

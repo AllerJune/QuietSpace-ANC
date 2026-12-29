@@ -8,6 +8,7 @@ final class Predictor {
  }
  final short[] history=new short[N*8];
  int blocks;
+ boolean buried;
  final Tone t=new Tone();
  double prev,delay,last,gain,initial;
  int consecutive;
@@ -22,7 +23,8 @@ final class Predictor {
   if(!(dt>=.045&&dt<=.6))return reject("预测跨度超出 45–600 ms");
   double fraction=t.measure(input,hz),amp=t.rms*Math.sqrt(2*fraction);
   boolean weak=t.rms<20;
-  if(weak){
+  if(t.rms>7000)return reject("输入电平过高");
+  if(weak||buried){
    if(t.rms<.5||amp<.08)return reject("低频信号消失");
    System.arraycopy(history,N,history,0,7*N);
    System.arraycopy(input,0,history,7*N,N);
@@ -30,7 +32,7 @@ final class Predictor {
    fraction=t.measure(history,hz);amp=t.rms*Math.sqrt(2*fraction);
    t.angle=t.wrap(t.angle+Tone.tau*hz*7*N/16000);
   }else blocks=0;
-  if(fraction<(weak?.0015:.015))return reject("目标频率占比不足");
+  if(fraction<(buried?.0009:weak?.0015:.015))return reject("目标频率占比不足");
   if(amp<(weak?.22:2))return reject("目标信号太弱");
   if(t.rms>7000)return reject("输入电平过高");
   double step=Tone.tau*hz/16000;
@@ -75,5 +77,6 @@ class Report {
   return String.format("近 %.1f 秒 · 非静音帧 %.1f%%",n*.05,on*100.0/n)+(max==0?"":"\n主要阻因 · "+top);
  }
 }
+
 
 
